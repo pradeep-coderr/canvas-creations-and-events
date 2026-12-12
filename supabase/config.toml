@@ -239,7 +239,7 @@ otp_expiry = 600
 # Without it, set enabled = false to catch local auth emails in Mailpit
 # (http://127.0.0.1:54324) instead.
 [auth.email.smtp]
-enabled = true
+enabled = false
 host = "smtp.resend.com"
 port = 465
 user = "resend"

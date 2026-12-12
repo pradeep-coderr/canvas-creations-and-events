@@ -5232,3 +5232,41 @@ The user didn't like the hero or About design, and padding and margins had never
   - **Cause:** the code was pushed live without its 3 migrations (chat, editor_new_fields, admin_notifications). The home query needs `home_content_background_image_fkey` from the second, so it failed and fell back to built-in content. No data was lost.
   - **Done, with the user's yes:** `bunx supabase db push --linked`. All 20 migrations are now on production; row counts unchanged (enquiries 14, gallery 21, media 23, stories 4, categories 6, reviews 3).
   - **Still open:** the home page is cached for up to an hour (`revalidate = 3600`), and was still the old copy when checked. `CHAT_SERVER_KEY` in Vercel is unchecked (CLI not logged in), and no test chat was sent. The password reset email failure is separate and undiagnosed (needs Supabase Auth logs and SMTP settings).
+
+## Phase 30 — Local stack on WSL, live fixes and client handover (14 Nov – 12 Dec 2026)
+
+Work moved to a WSL machine. The project's keys were restored from the owner's private inventory into `.env` (git-ignored), and the live site was brought up to date for handing over to the client. Nothing in this phase changed the website's code; the changes are configuration, data and one email template.
+
+### Local stack (14–15 Nov 2026)
+
+- Docker comes from Docker Desktop on Windows; the local Supabase stack and `bun run dev` run from WSL.
+- `scripts/local-setup.mjs` reads `.env.local` by default; with values in `.env` it is run as `bun run setup:local -- --env .env`.
+- **Local auth email now goes to Mailpit** (`supabase/config.toml`: `[auth.email.smtp] enabled = false`). Reset codes for the local stack are read at http://127.0.0.1:54324 and never reach a real inbox. The Resend route stays documented in the comment above that block for anyone who wants real email locally.
+- A local super admin (the owner's address) was created with the setup script; the reset flow was tested end to end against Mailpit.
+
+### CLI access (15–27 Nov 2026)
+
+- Vercel CLI logged in and the repo linked to the `canvas-creations-and-events` project (the link writes a git-ignored `.env.local` holding only a short-lived `VERCEL_OIDC_TOKEN`).
+- Supabase CLI logged in on the owner's account. The live project is `vxupiukrnlnwchvdxcte` ("pradeep-coderr's Project", created 23 Sep 2026). A separate client-owned Supabase project for a fresh start was discussed but never became visible to the CLI (it needs an organisation invite), so the live project stayed where it is.
+- Live data at the time: 18 enquiries (latest 4 Dec), 3 subscribed push devices, push secret and reminder webhook set, 20 migrations applied.
+
+### About section on the live site (8 Dec 2026)
+
+- The founder text from 3 Nov had only reached the code fallback and the local database. The live `about_content` row still held the original two-paragraph copy (last changed 17 Oct).
+- Updated with one `update` through `supabase db query --remote` (title, 4 paragraphs, founder "Neha, Founder"; `image_id` left null so the built-in portrait shows). Read back and diffed against the client's text: identical. The cached home page picked it up when its hour expired, no deploy needed.
+
+### Live fixes (12 Dec 2026)
+
+- **Client admin account:** `ccandevents2242@gmail.com` created through the Auth admin API (email confirmed) and inserted into `admin_users` as `super_admin`; sign-in tested. The owner's account remains a second super admin. The client receives a temporary password to change at first sign-in.
+- **Vercel Production env:** `ENQUIRY_NOTIFICATION_EMAIL` = the client's Gmail plus the owner's; `RESEND_FROM_EMAIL` = `Canvas Creations <enquiries@canvascreation.com.au>` (the domain is verified in the owner's Resend account; a test email from that address was delivered); `CHAT_SERVER_KEY` added (sensitive) and its SHA-256 hash stored in `private.chat_server_key`, so per-visitor chat limits and signed visitor records are now on. Redeployed with `vercel redeploy`; the new deployment is aliased to www.canvascreation.com.au.
+- **Supabase Auth settings (Management API):** SMTP password set to a working Resend key, sender `enquiries@canvascreation.com.au`; Site URL and redirect list now use `https://www.canvascreation.com.au` (the old `vercel.app` entries kept for previews); public sign-ups disabled, matching `config.toml`; reset-email subject "Your Canvas Admin password reset code".
+- **Password reset on the live site, root cause found and fixed.** Every live reset since the code-based flow shipped failed with "Error sending recovery email". The auth logs showed the real error: `html/template: ... "\"" in attribute name`. Supabase Auth renders emails with Go's `html/template`, which rejected the single-quoted font names (`'Times New Roman'`, `'Courier New'`) inside `style` attributes of `supabase/templates/recovery.html`. SMTP was never the problem (the same login sent fine from a direct SMTP test).
+  - **Fix:** the two font stacks are now `Georgia,Times,serif` and `Courier,monospace`; the hosted template was replaced with the file's content and is byte-identical to it. A live `/recover` request then returned 200.
+  - **Rule for any future Supabase email template:** no single quotes inside `style` attributes.
+
+### Still open
+
+- Client to test on a phone: sign in and change the password, turn on push notifications and send the test, a test enquiry (email to the client's Gmail and a push), a chat message, a password reset.
+- Ownership handover not started: Resend (domain verified on the owner's account), Vercel project, GoDaddy domain, and the question of a client-owned Supabase project.
+- Client content: real starting price, FAQ answers, deposit wording, owner photo, real photos.
+- Backlog from Phase 28: visitor confirmation email, rate limiting for login/reset/forms, Search Console and Google Business Profile, a log of unanswered chat questions.
